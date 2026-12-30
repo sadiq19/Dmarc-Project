@@ -1,0 +1,8 @@
+# Example domains for testing
+# Replace with your own domains to scan
+
+example.com
+github.com
+google.com
+microsoft.com
+amazon.com
