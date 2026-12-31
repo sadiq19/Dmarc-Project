@@ -5,7 +5,8 @@ import binascii
 import re
 
 
-SELECTOR = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", re.IGNORECASE)
+_LABEL = r"[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?"
+SELECTOR = re.compile(rf"^{_LABEL}(?:\.{_LABEL})*$", re.IGNORECASE)
 
 
 def analyze(domain: str, selectors: list[str] | None = None, resolver=None) -> CheckResult:
@@ -40,7 +41,10 @@ def analyze(domain: str, selectors: list[str] | None = None, resolver=None) -> C
             else:
                 try:
                     decoded = base64.b64decode(key, validate=True)
-                    if len(decoded) < 256:
+                    if tags.get("k", "rsa").lower() == "ed25519":
+                        if len(decoded) != 32:
+                            findings.append(Finding("medium", "DKIM_KEY_INVALID", f"DKIM public key is invalid for selector {selector}."))
+                    elif len(decoded) < 256:
                         findings.append(Finding("medium", "DKIM_KEY_WEAK", f"DKIM key is smaller than 2048 bits for selector {selector}."))
                 except (ValueError, binascii.Error):
                     findings.append(Finding("medium", "DKIM_KEY_INVALID", f"DKIM public key is invalid for selector {selector}."))

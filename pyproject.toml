@@ -9,6 +9,9 @@ description = "Check SPF, DKIM, and DMARC DNS records."
 requires-python = ">=3.10"
 dependencies = ["dnspython>=2.4,<3"]
 
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
 [project.scripts]
 dmarc-scanner = "dmarc_scanner.cli:main"
 

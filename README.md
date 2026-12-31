@@ -1,6 +1,25 @@
 # Dmarc-Project
 
-Dmarc-Project checks a domain's SPF and DMARC DNS records and, when selectors are supplied, its DKIM records. It summarizes authentication weaknesses and assigns a spoofing-risk score.
+**Can someone send email that looks like it comes from your domain?** Dmarc-Project answers that from public DNS records. It checks SPF, DMARC and, when you give selectors, DKIM. Then it lists the weaknesses and rates the spoofing risk.
+
+```text
+$ python -m dmarc_scanner example.no
+Domain: example.no
+Risk: high (49/100)
+
+SPF: pass
+  Record: v=spf1 +a +mx ~all
+
+DKIM: not_checked
+  [INFO] DKIM_SELECTORS_NOT_PROVIDED - No DKIM selectors were provided.
+
+DMARC: warning
+  Record: v=DMARC1; p=none
+  [HIGH] DMARC_POLICY_NONE - DMARC does not enforce message rejection or quarantine.
+  [LOW] DMARC_REPORTING_MISSING - Aggregate reporting address (rua) is not configured.
+```
+
+SPF passes here, but `p=none` tells receivers to deliver forged mail anyway. That is why the risk is high.
 
 ## Requirements
 
@@ -37,12 +56,23 @@ python -m dmarc_scanner example.com --resolver 1.1.1.1
 
 ## Report interpretation
 
-The risk score starts at 100 and is reduced for missing or weak checks:
+The score starts at 100, and higher is better.
 
-- Missing SPF: -30
-- Missing DMARC: -40
-- Missing or unverified DKIM: -20
-- Warnings reduce the score for partial or advisory findings
+| Check | Fail | Warning |
+| --- | --- | --- |
+| DMARC | -40 | -20 |
+| SPF | -30 | -15 |
+| DKIM | -20 | -10 |
+
+The risk level answers the question at the top, and the score is kept in the same range:
+
+| Situation | Risk | Score |
+| --- | --- | --- |
+| Forged mail gets through: DMARC is missing, invalid or `p=none`, or SPF approves every sender | high | 0 to 49 |
+| DMARC blocks forged mail, but there is another high or medium finding | medium | 50 to 79 |
+| Only low or info findings, or none | low | 80 to 100 |
+
+DKIM that was not checked does not change the score. If a DNS lookup fails, the scanner reports an error and gives no score, because a failed lookup does not mean that a record is missing.
 
 A report does not prove that an organization is secure or vulnerable. DNS delegation, third-party senders, and historical configuration may affect email delivery.
 
@@ -52,13 +82,15 @@ A report does not prove that an organization is secure or vulnerable. DNS delega
 
 - Missing or multiple SPF records
 - Missing or permissive `all` mechanisms
-- Approximate DNS lookup limit risk
+- The limit of 10 DNS lookups, counted through every `include` and `redirect`
+- References to domains without a valid SPF record
 
 ### DMARC
 
 - Missing or multiple DMARC records
+- Policy inherited from a parent domain
 - `p=none`, `quarantine`, or `reject`
-- Policy percentage
+- Policy percentage and test mode (`t=y`)
 - Aggregate reporting configuration
 - SPF and DKIM alignment modes
 
@@ -79,7 +111,18 @@ Do not use public or third-party resolvers for confidential domain lists until t
 ## Development
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install pytest
+python -m pip install -e ".[dev]"
 pytest
 ```
+
+The tests use fake DNS answers, so they need no network. GitHub Actions runs them on every push.
+
+## Limitations
+
+- DKIM selectors cannot be listed from DNS. You have to know them.
+- The scanner reads DNS only. It does not send or receive mail.
+- Parent domains are searched by name, without the `psd` and `np` tags in RFC 9989.
+
+## AI assistance
+
+This project was developed with help from GitHub Copilot and Claude.

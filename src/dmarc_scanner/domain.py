@@ -1,11 +1,15 @@
 import re
+from urllib.parse import urlsplit
 
 
 LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", re.IGNORECASE)
 
 
 def normalize_domain(domain: str) -> str:
-    domain = domain.strip().rstrip(".")
+    domain = domain.strip()
+    if "://" in domain:
+        domain = urlsplit(domain).hostname or ""
+    domain = domain.rstrip(".")
     if not domain:
         raise ValueError("Domain cannot be empty.")
     if len(domain) > 253:

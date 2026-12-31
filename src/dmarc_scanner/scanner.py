@@ -1,10 +1,9 @@
-from dataclasses import asdict
-
 import dns.resolver
 
 from .dmarc_checker import analyze as analyze_dmarc
 from .dkim_checker import analyze as analyze_dkim
 from .domain import normalize_domain
+from .scoring import rate
 from .spf_checker import analyze as analyze_spf
 
 
@@ -20,38 +19,13 @@ def scan_domain(domain: str, resolver: str = "8.8.8.8", timeout: float = 5.0,
     dkim = analyze_dkim(normalized, dkim_selectors, dns_resolver)
     dmarc = analyze_dmarc(normalized, dns_resolver)
 
-    score = 100
-    if spf.status == "fail":
-        score -= 30
-    elif spf.status == "warning":
-        score -= 15
-
-    if dmarc.status == "fail":
-        score -= 40
-    elif dmarc.status == "warning":
-        score -= 20
-
-    if dkim.status == "fail":
-        score -= 20
-    elif dkim.status == "warning":
-        score -= 10
-
-    score = max(score, 0)
-    if score >= 80:
-        risk = "low"
-    elif score >= 50:
-        risk = "medium"
-    else:
-        risk = "high"
+    checks = {"spf": spf, "dkim": dkim, "dmarc": dmarc}
+    score, risk = rate(checks)
 
     return {
         "domain": normalized,
         "resolver": resolver,
         "risk_score": score,
         "risk_level": risk,
-        "checks": {
-            "spf": spf.to_dict(),
-            "dkim": dkim.to_dict(),
-            "dmarc": dmarc.to_dict(),
-        },
+        "checks": {name: check.to_dict() for name, check in checks.items()},
     }
