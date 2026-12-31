@@ -23,7 +23,7 @@ SPF passes here, but `p=none` tells receivers to deliver forged mail anyway. Tha
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.11 or newer
 - Network access for DNS queries
 
 ## Installation
@@ -120,7 +120,7 @@ python -m pip install -e ".[agent,dev]"
 pytest
 ```
 
-The tests use fake DNS answers, so they need no network. GitHub Actions runs them on every push.
+The tests use fake DNS answers, so they need no network. GitHub Actions runs them on every pull request and on `main`.
 
 ## Accuracy
 
