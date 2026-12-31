@@ -21,7 +21,7 @@ Dmarc-Project follows a modular scanner architecture:
 └──────┬──────┘
        ▼
 ┌─────────────┐
-│  Reporter   │  Generates HTML/JSON reports
+│  Report     │  Text or JSON
 └─────────────┘
 ```
 
@@ -36,8 +36,14 @@ Each checker is a separate module:
 - `dkim_checker.py` - Validates DKIM records
 - `dmarc_checker.py` - Validates DMARC policies
 
-### Reporter
-Generates output in multiple formats (HTML, JSON, text).
+### Scoring
+`scoring.py` turns the check results into one score and one risk level.
+
+### Report
+`cli.py` writes the result as text or JSON.
+
+### MCP server
+`mcp_server.py` lets AI agents run the same scan. See [agent.md](agent.md).
 
 ## Data Flow
 
@@ -45,7 +51,7 @@ Generates output in multiple formats (HTML, JSON, text).
 2. Scanner resolves DNS records for each domain
 3. Checkers analyze records against best practices
 4. Results aggregated into risk score
-5. Reporter generates output files
+5. The CLI prints the report or writes it to a file
 
 ## External Dependencies
 
