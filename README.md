@@ -54,6 +54,10 @@ DNS queries use `8.8.8.8` by default. An alternative resolver can be selected:
 python -m dmarc_scanner example.com --resolver 1.1.1.1
 ```
 
+## Use it from an AI agent
+
+The scanner also runs as an MCP server, so Claude and Microsoft Copilot Studio can use it as a tool. See [docs/agent.md](docs/agent.md).
+
 ## Report interpretation
 
 The score starts at 100, and higher is better.
@@ -81,14 +85,15 @@ A report does not prove that an organization is secure or vulnerable. DNS delega
 ### SPF
 
 - Missing or multiple SPF records
-- Missing or permissive `all` mechanisms
+- Missing or permissive `all` mechanisms, and networks that cover every address
+- Invalid syntax
 - The limit of 10 DNS lookups, counted through every `include` and `redirect`
-- References to domains without a valid SPF record
+- References to domains without a valid SPF record, or to names without an address
 
 ### DMARC
 
 - Missing or multiple DMARC records
-- Policy inherited from a parent domain
+- Policy inherited from the organization's domain, found with the DNS tree walk in RFC 9989
 - `p=none`, `quarantine`, or `reject`
 - Policy percentage and test mode (`t=y`)
 - Aggregate reporting configuration
@@ -98,9 +103,9 @@ A report does not prove that an organization is secure or vulnerable. DNS delega
 
 - Selector-specific DNS records
 - Empty or revoked keys
-- Clearly undersized or invalid public keys
+- Invalid public keys, and RSA keys under 2048 bits
 
-DKIM results are not checked unless at least one `--dkim-selector` is supplied.
+DNS cannot list DKIM selectors. Without `--dkim-selector`, the scanner says that the DKIM status is unknown. It does not guess.
 
 ## Privacy
 
@@ -111,17 +116,23 @@ Do not use public or third-party resolvers for confidential domain lists until t
 ## Development
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[agent,dev]"
 pytest
 ```
 
 The tests use fake DNS answers, so they need no network. GitHub Actions runs them on every push.
 
+## Accuracy
+
+On 31 December 2026, 57 real domains were scanned with this tool and with [checkdmarc](https://pypi.org/project/checkdmarc/) 6.0.4. The comparison covered SPF validity, DMARC validity and the DMARC policy. The tools agreed on 56 domains. On the last one, checkdmarc rejects a DMARC record because an unrelated text record has the same name. RFC 9989 says to ignore such records, and this tool does.
+
+SPF lookup counts matched on all 52 domains where checkdmarc accepted the SPF record. The queries went through Google Public DNS over HTTPS.
+
 ## Limitations
 
-- DKIM selectors cannot be listed from DNS. You have to know them.
+- SPF is read without a real message, so the lookup count is the highest possible. References with macros are reported as not followed.
+- The scanner does not check whether an external reporting address has agreed to receive DMARC reports.
 - The scanner reads DNS only. It does not send or receive mail.
-- Parent domains are searched by name, without the `psd` and `np` tags in RFC 9989.
 
 ## AI assistance
 

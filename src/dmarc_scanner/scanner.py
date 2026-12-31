@@ -1,7 +1,8 @@
 import dns.resolver
 
-from .dmarc_checker import analyze as analyze_dmarc
 from .dkim_checker import analyze as analyze_dkim
+from .dmarc_checker import analyze as analyze_dmarc
+from .dns import domain_exists
 from .domain import normalize_domain
 from .scoring import rate
 from .spf_checker import analyze as analyze_spf
@@ -14,6 +15,9 @@ def scan_domain(domain: str, resolver: str = "8.8.8.8", timeout: float = 5.0,
     dns_resolver.nameservers = [resolver]
     dns_resolver.timeout = timeout
     dns_resolver.lifetime = timeout
+
+    if not domain_exists(normalized, dns_resolver):
+        raise ValueError("The domain does not exist in DNS. Check the spelling.")
 
     spf = analyze_spf(normalized, dns_resolver)
     dkim = analyze_dkim(normalized, dkim_selectors, dns_resolver)

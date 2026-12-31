@@ -1,7 +1,6 @@
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-
 Severity = Literal["info", "low", "medium", "high"]
 
 
