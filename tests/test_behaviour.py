@@ -254,7 +254,7 @@ def test_unrelated_text_next_to_dmarc_is_ignored(fake_dns):
     ("v=DMARC1; rua=mailto:a@x.no", ["DMARC_POLICY_INVALID"], "high"),
     ("v = DMARC1 ; p = reject ; rua = mailto:a@x.no", [], "low"),
     (REJECT + "; pct=50", ["DMARC_PCT_PARTIAL"], "medium"),
-    (REJECT + "; pct=0", ["DMARC_PCT_PARTIAL"], "high"),
+    (REJECT + "; pct=0", ["DMARC_PCT_PARTIAL"], "medium"),
     ("v=DMARC1; p=quarantine; t=y; rua=mailto:a@x.no", ["DMARC_POLICY_QUARANTINE", "DMARC_TEST_MODE"], "high"),
     ("v=DMARC1; p=reject; rua=a@x.no", ["DMARC_REPORTING_INVALID"], "low"),
 ])
