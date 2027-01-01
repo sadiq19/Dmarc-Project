@@ -229,6 +229,21 @@ def test_invalid_subdomain_policy_turns_the_record_off(fake_dns, tag):
     assert result["risk_level"] == "high"
 
 
+@pytest.mark.parametrize("dmarc, state", [
+    ("v=DMARC1; rua=mailto:a@x.no", "found"), ("v=DMARC1", "found"), ("v=DMARC1; p=block", "invalid"),
+])
+def test_missing_policy_counts_as_none_and_is_not_invalid(fake_dns, dmarc, state):
+    result = check(fake_dns, dmarc=dmarc)
+    assert (result["checks"]["dmarc"]["state"], result["risk_level"]) == (state, "high")
+
+
+@pytest.mark.parametrize("dmarc", ["v=DMARC1;p=reject;;", "v=DMARC1; p=reject; rua=a@x.no"])
+def test_small_mistakes_do_not_turn_the_policy_off(fake_dns, dmarc):
+    """RFC 9989 section 4.8: syntax errors after the version are ignored."""
+    result = check(fake_dns, dmarc=dmarc)
+    assert (result["checks"]["dmarc"]["state"], result["risk_level"]) == ("found", "low")
+
+
 @pytest.mark.parametrize("tag, risk", [("p=none", "high"), ("adkim=r; adkim=s", "medium")])
 def test_repeated_tags_are_invalid(fake_dns, tag, risk):
     result = check(fake_dns, dmarc=f"{REJECT}; {tag}")

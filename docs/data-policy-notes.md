@@ -24,6 +24,7 @@
 
 ## Retention
 
+- Every scan is added to `reports/`, unless `--no-report` is used
 - Reports in `reports/` are user-managed
 - No automatic cleanup - user controls retention
 - Recommend periodic cleanup of old reports

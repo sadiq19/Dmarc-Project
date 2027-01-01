@@ -6,17 +6,18 @@
 $ python -m dmarc_scanner example.no
 Domain: example.no
 Risk: high (49/100)
+Incomplete: DKIM is unknown
 
-SPF: pass
+SPF: found (pass)
   Record: v=spf1 +a +mx ~all
 
-DKIM: not_checked
-  [INFO] DKIM_SELECTORS_NOT_PROVIDED - No DKIM selectors were provided.
+DKIM: unknown (not_checked)
+  [INFO] DKIM_SELECTORS_NOT_PROVIDED - DKIM status is unknown. DNS cannot list selectors, so give one to check it. (RFC 6376 section 3.6.2.1)
 
-DMARC: warning
+DMARC: found (warning)
   Record: v=DMARC1; p=none
-  [HIGH] DMARC_POLICY_NONE - DMARC does not enforce message rejection or quarantine.
-  [LOW] DMARC_REPORTING_MISSING - Aggregate reporting address (rua) is not configured.
+  [HIGH] DMARC_POLICY_NONE - DMARC does not enforce message rejection or quarantine. (RFC 9989 section 4.7)
+  [LOW] DMARC_REPORTING_MISSING - Aggregate reporting address (rua) is not configured. (RFC 9989 section 4.7)
 ```
 
 SPF passes here, but `p=none` tells receivers to deliver forged mail anyway. That is why the risk is high.
@@ -86,10 +87,21 @@ The risk level answers the question at the top, and the score is kept in the sam
 | DMARC blocks forged mail, but there is another high or medium finding | medium | 50 to 79 |
 | Only low or info findings, or none | low | 80 to 100 |
 
-DKIM that was not checked does not change the score. If a DNS lookup fails, the scanner reports an error and gives no score, because a failed lookup does not mean that a record is missing.
+Each check also has a state, which says what DNS answered:
+
+| State | Meaning |
+| --- | --- |
+| `found` | The record exists and is shown |
+| `missing` | DNS answered, and there is no record |
+| `invalid` | The record exists but breaks the standard. The finding names the rule. |
+| `unknown` | It could not be checked. The finding gives the reason. |
+
+A failed lookup never means that a record is missing, and it gives no score. The risk is then `unknown`, unless the other answers already prove that it is high. DKIM without a selector is `unknown` and does not change the score.
+
+A name without any result has the state `domain_not_found`, `unknown` or `invalid_input`, with a reason. It stays in the report and in the JSON output. The exit code is 2 if no name gave a result.
 
 A report does not prove that an organization is secure or vulnerable. DNS delegation, third-party senders, and historical configuration may affect email delivery.
-When any check is marked `not_checked`, the overall result is marked `incomplete`; a score is never a substitute for complete coverage.
+When a check is unknown, `assessment_complete` is false, and the text output and the report say what is missing.
 
 ## Checks
 
@@ -99,20 +111,20 @@ When any check is marked `not_checked`, the overall result is marked `incomplete
 - Missing or permissive `all` mechanisms, and networks that cover every address
 - Invalid syntax
 - The limit of 10 DNS lookups, counted through every `include` and `redirect`
-- References to domains without a valid SPF record, or to names without an address
+- References to domains without a valid SPF record, or to more than two names without an address
 
 ### DMARC
 
 - Missing or multiple DMARC records
 - Policy inherited from the organization's domain, found with the DNS tree walk in RFC 9989
-- `p=none`, `quarantine`, or `reject`
+- `p=none`, `quarantine`, or `reject`, and invalid or repeated tags
 - Policy percentage and test mode (`t=y`)
 - Aggregate reporting configuration
 - SPF and DKIM alignment modes
 
 ### DKIM
 
-- Selector-specific DNS records
+- Selector-specific DNS records, and records that break the standard
 - Empty or revoked keys
 - Invalid public keys, and RSA keys under 2048 bits
 
@@ -120,7 +132,7 @@ DNS cannot list DKIM selectors. Without `--dkim-selector`, the scanner says that
 
 ## Privacy
 
-The scanner sends DNS queries for the supplied domains to the configured resolver. Domain names can appear in resolver logs. Generated Reports are local and are not sent to any external service by the scanner.
+The scanner sends DNS queries for the supplied domains to the configured resolver. Domain names can appear in resolver logs. Generated reports are local and are not sent to any external service by the scanner.
 By default, the scan history persists on disk, so remove or protect the
 `reports/` directory when its domain names or DNS records are sensitive.
 
@@ -133,18 +145,48 @@ python -m pip install -e ".[agent,dev]"
 pytest
 ```
 
-The tests use fake DNS answers, so they need no network. GitHub Actions runs them on every pull request and on `main`.
+The tests use fake DNS answers, so they need no network. The report is also opened in Chrome, and those tests are skipped if Chrome is not installed. GitHub Actions runs them on every pull request and on `main`.
 
 ## Accuracy
 
-On 31 December 2026, 57 real domains were scanned with this tool and with [checkdmarc](https://pypi.org/project/checkdmarc/) 6.0.4. The comparison covered SPF validity, DMARC validity and the DMARC policy. The tools agreed on 56 domains. On the last one, checkdmarc rejects a DMARC record because an unrelated text record has the same name. RFC 9989 says to ignore such records, and this tool does.
+On 1 January 2027, 220 different names were scanned through Google Public DNS: Norwegian and foreign domains, large and small, subdomains, names with æ, ø and å, pasted web addresses, names that do not exist and domains with broken DNS.
 
-SPF lookup counts matched on all 52 domains where checkdmarc accepted the SPF record. The queries went through Google Public DNS over HTTPS.
+| Outcome | Names |
+| --- | --- |
+| Result | 201 |
+| The domain does not exist | 11 |
+| Unknown, because DNS answered SERVFAIL | 5 |
+| Not a domain name | 3 |
+
+The same names were checked with [checkdmarc](https://pypi.org/project/checkdmarc/) 6.0.4, which is written by others.
+
+- **Validity of SPF and DMARC:** the tools disagreed on 2 names, a university's domain and its subdomain, for the same reason. checkdmarc rejects the DMARC record because an unrelated text record has the same name. RFC 9989 section 4.10 says to discard such records, and this tool does.
+- **SPF lookup counts:** equal on all 182 names where both tools accept the SPF record.
+- **DMARC policy and the domain it comes from:** equal on all 190 names where both tools accept the DMARC record.
+
+Few real records are invalid, so 47 made-up records were compared too. The tools disagreed on 5:
+
+| Record | This tool | checkdmarc | Rule |
+| --- | --- | --- | --- |
+| `v=spf1 a:192.0.2.1 -all` | invalid | valid, with a warning | RFC 7208 section 12: a name cannot end in a number. Some receivers may be more lenient. |
+| `v=spf1 -all foo` | invalid | valid, with a warning | RFC 7208 section 4.6: an error anywhere makes the record fail |
+| `V=SPF1 -ALL` | valid | invalid | RFC 7208 section 12: text is not case-sensitive |
+| `v=DMARC1;p=reject;;` | valid | invalid | RFC 9989 section 4.8: later syntax errors are ignored |
+| `v=DMARC1; p=reject; rua=a@example.com` | valid, with a finding | invalid | RFC 9989 section 4.8 |
+
+DKIM was checked on 21 real selectors. The key sizes matched the Python `cryptography` library on every key that was found.
 
 ## Limitations
 
-- SPF is read without a real message, so the lookup count is the highest possible. References with macros are reported as not followed.
-- The scanner does not check whether an external reporting address has agreed to receive DMARC reports.
+These results do not prove that every domain gets a correct answer.
+
+- **Receivers decide.** DMARC is a request. A receiving mail server can choose to do something else.
+- **SPF is read without a real message**, so the lookup count is the highest possible. References with macros are reported as not followed.
+- **DKIM is unknown without a selector.** With one, the scanner checks the published key, not real signatures.
+- **Only the given name is checked.** `www.example.com` is not `example.com`. An open SPF record on another subdomain, or a weak `sp` policy for subdomains, is not reported.
+- **Lookalike domains and display names** are not covered. SPF, DKIM and DMARC do not stop them.
+- **External reporting addresses** are not checked for consent to receive reports.
+- **One resolver is used.** A slow network can give `unknown`. Run the scan again.
 - The scanner reads DNS only. It does not send or receive mail.
 
 ## AI assistance

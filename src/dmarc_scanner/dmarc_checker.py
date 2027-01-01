@@ -89,9 +89,11 @@ def _analyze(domain: str, resolver) -> CheckResult:
             f"The record repeats {', '.join(repeated)}, so receivers can ignore all of it.",
         ))
 
-    wrong = [tag for tag in ("p", "sp", "np") if tags.get(tag, "" if tag == "p" else "none").lower() not in POLICIES]
+    wrong = [tag for tag in ("p", "sp", "np") if tags.get(tag, "none").lower() not in POLICIES]
     if wrong:
-        findings.append(Finding("high", "DMARC_POLICY_INVALID", f"DMARC blocks nothing, because {wrong[0]} is missing or invalid."))
+        findings.append(Finding("high", "DMARC_POLICY_INVALID", f"DMARC blocks nothing, because the value of {wrong[0]} is invalid."))
+    elif "p" not in tags:
+        findings.append(Finding("high", "DMARC_POLICY_MISSING", "DMARC blocks nothing, because p is missing. That counts as p=none."))
     elif policy == "none":
         findings.append(Finding("high", "DMARC_POLICY_NONE", "DMARC does not enforce message rejection or quarantine."))
     else:

@@ -251,7 +251,7 @@ def test_unrelated_text_next_to_dmarc_is_ignored(fake_dns):
 
 @pytest.mark.parametrize("dmarc, expected, risk", [
     ("v=DMARC10; p=reject", ["DMARC_MISSING"], "high"),
-    ("v=DMARC1; rua=mailto:a@x.no", ["DMARC_POLICY_INVALID"], "high"),
+    ("v=DMARC1; rua=mailto:a@x.no", ["DMARC_POLICY_MISSING"], "high"),
     ("v = DMARC1 ; p = reject ; rua = mailto:a@x.no", [], "low"),
     (REJECT + "; pct=50", ["DMARC_PCT_PARTIAL"], "medium"),
     (REJECT + "; pct=0", ["DMARC_PCT_PARTIAL"], "medium"),
