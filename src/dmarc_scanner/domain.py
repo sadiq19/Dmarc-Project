@@ -1,6 +1,8 @@
 import re
 from urllib.parse import urlsplit
 
+import idna
+
 LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", re.IGNORECASE)
 
 
@@ -15,10 +17,12 @@ def normalize_domain(domain: str) -> str:
         raise ValueError("Domain name exceeds 253 characters.")
 
     try:
-        ascii_domain = domain.encode("idna").decode("ascii").lower()
+        # IDNA 2008. Python's own codec is older and turns straße.de into strasse.de.
+        ascii_domain = domain if domain.isascii() else idna.encode(domain, uts46=True).decode("ascii")
     except UnicodeError as exc:
         raise ValueError("Domain contains invalid IDNA characters.") from exc
 
+    ascii_domain = ascii_domain.lower().rstrip(".")
     labels = ascii_domain.split(".")
     if len(labels) < 2:
         raise ValueError("Enter a fully qualified domain name.")

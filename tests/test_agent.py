@@ -9,7 +9,7 @@ pytest.importorskip("mcp")
 from mcp import Client
 
 from dmarc_scanner import mcp_server, scanner
-from dmarc_scanner.advice import ADVICE, propose_dmarc
+from dmarc_scanner.advice import ADVICE, RULES, propose_dmarc
 from dmarc_scanner.dns import DnsLookupError, resolve_txt
 
 
@@ -59,6 +59,7 @@ def test_every_finding_code_has_advice():
     source = "".join(path.read_text() for path in Path(scanner.__file__).parent.glob("*_checker.py"))
     codes = set(re.findall(r'"((?:SPF|DMARC|DKIM)_[A-Z_]+)"', source))
     assert codes == set(ADVICE)
+    assert codes == set(RULES)
 
 
 @pytest.mark.parametrize("email", ["a@b.no; p=none", "nope", "a@b.no,mailto:evil@x.no"])

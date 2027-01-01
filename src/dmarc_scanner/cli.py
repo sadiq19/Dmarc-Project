@@ -3,7 +3,8 @@ import json
 import sys
 from pathlib import Path
 
-from .scanner import scan_domain
+from .report import archive_scans
+from .scanner import make_resolver, scan
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,20 +26,34 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=5.0, help="DNS timeout in seconds.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--output", type=Path, help="Write the report to this file.")
+    parser.add_argument(
+        "--no-report",
+        action="store_true",
+        help="Do not store scan results in the local reports archive.",
+    )
     return parser
 
 
+def printable(text: str) -> str:
+    """Show control characters as codes, so DNS text cannot control the terminal."""
+    return "".join(char if char.isprintable() else f"\\x{ord(char):02x}" for char in text)
+
+
 def text_report(result: dict) -> str:
-    lines = [
-        f"Domain: {result['domain']}",
-        f"Risk: {result['risk_level']} ({result['risk_score']}/100)",
-    ]
+    lines = [f"Domain: {printable(result['domain'])}"]
+    if result["state"] != "ok":
+        return "\n".join(lines + [f"Result: {result['state']}", f"Reason: {printable(result['reason'])}"])
+    score = "no score" if result["risk_score"] is None else f"{result['risk_score']}/100"
+    lines.append(f"Risk: {result['risk_level']} ({score})")
+    unchecked = [name.upper() for name, check in result["checks"].items() if check["state"] == "unknown"]
+    if unchecked:
+        lines.append(f"Incomplete: {', '.join(unchecked)} is unknown")
     for name, check in result["checks"].items():
-        lines.append(f"\n{name.upper()}: {check['status']}")
+        lines.append(f"\n{name.upper()}: {check['state']} ({check['status']})")
         if check["record"]:
-            lines.append(f"  Record: {check['record']}")
+            lines.append(f"  Record: {printable(check['record'])}")
         for finding in check["findings"]:
-            lines.append(f"  [{finding['severity'].upper()}] {finding['code']} - {finding['message']}")
+            lines.append(f"  [{finding['severity'].upper()}] {finding['code']} - {printable(finding['message'])} ({finding['rule']})")
     return "\n".join(lines)
 
 
@@ -47,23 +62,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.timeout <= 0:
         print("error: --timeout must be greater than zero", file=sys.stderr)
         return 2
+    try:
+        make_resolver(args.resolver, args.timeout)
+    except ValueError:
+        print("error: --resolver must be an IP address", file=sys.stderr)
+        return 2
 
     results = []
     for domain in args.domains:
-        try:
-            results.append(
-                scan_domain(
-                    domain,
-                    resolver=args.resolver,
-                    timeout=args.timeout,
-                    dkim_selectors=args.dkim_selector or None,
-                )
-            )
-        except (ValueError, OSError) as exc:
-            print(f"error: {domain}: {exc}", file=sys.stderr)
+        result = scan(domain, args.resolver, args.timeout, args.dkim_selector or None)
+        results.append(result)
+        if result["state"] != "ok":
+            print(f"error: {printable(domain)}: {printable(result['reason'])}", file=sys.stderr)
 
-    if not results:
-        return 2
+    exit_code = 0 if any(result["state"] == "ok" for result in results) else 2
+    if not args.no_report:
+        try:
+            print(f"Local report updated: {archive_scans(results)}", file=sys.stderr)
+        except (OSError, ValueError) as exc:  # Still show the results.
+            print(f"error: could not update local report archive: {exc}", file=sys.stderr)
+            exit_code = 2
 
     payload = results[0] if len(results) == 1 else {"domains": results}
     rendered = (
@@ -81,4 +99,4 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     else:
         print(rendered)
-    return 0
+    return exit_code

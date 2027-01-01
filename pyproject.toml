@@ -7,7 +7,7 @@ name = "dmarc-scanner"
 version = "0.1.0"
 description = "Check SPF, DKIM, and DMARC DNS records."
 requires-python = ">=3.11"
-dependencies = ["dnspython>=2.4,<3"]
+dependencies = ["dnspython>=2.4,<3", "idna>=3.7,<4"]
 
 [project.optional-dependencies]
 agent = ["mcp>=2.4,<3", "uvicorn>=0.30"]

@@ -1,29 +1,24 @@
+"""DKIM key record checks based on RFC 6376, RFC 8301 and RFC 8463."""
 import base64
 import binascii
 import re
 
-from .dns import resolve_txt
+from .dns import DnsLookupError, resolve_txt
 from .models import CheckResult, Finding
 
 _LABEL = r"[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?"
 SELECTOR = re.compile(rf"^{_LABEL}(?:\.{_LABEL})*$", re.IGNORECASE)
+UNKNOWN = ("DKIM_UNKNOWN", "DKIM_SELECTOR_INVALID")
+INVALID = ("DKIM_RECORD_INVALID", "DKIM_KEY_INVALID", "DKIM_MULTIPLE")
+
+
+def tag_pairs(record: str) -> list[tuple[str, str]]:
+    items = (item.partition("=") for item in "".join(record.split()).split(";"))
+    return [(key, value) for key, equals, value in items if equals]
 
 
 def parse_tags(record: str) -> dict[str, str]:
-    tags = {}
-    for item in "".join(record.split()).split(";"):
-        key, equals, value = item.partition("=")
-        if equals:
-            tags[key.lower()] = value
-    return tags
-
-
-def dkim_records(domain: str, selector: str, resolver=None) -> list[str]:
-    answers = resolve_txt(f"{selector}._domainkey.{domain}", resolver)
-    return [
-        answer for answer in answers
-        if "p" in parse_tags(answer) and parse_tags(answer).get("v", "DKIM1") == "DKIM1"
-    ]
+    return dict(tag_pairs(record))
 
 
 def _der_value(data: bytes, tag: int) -> tuple[bytes, bytes]:
@@ -50,10 +45,30 @@ def rsa_bits(der: bytes) -> int:
     return int.from_bytes(modulus, "big").bit_length()
 
 
+def record_problem(record: str) -> str | None:
+    """Return why receivers ignore the record, or None when they can use it."""
+    keys = [key for key, _ in tag_pairs(record)]
+    tags = parse_tags(record)
+    if len(keys) != len(set(keys)):
+        return "a tag is repeated"
+    if "v" in tags and (keys[0] != "v" or tags["v"] != "DKIM1"):
+        return "v must come first and be DKIM1"
+    if "p" not in tags:
+        return "the public key (p) is missing"
+    if not {"*", "email"} & set(tags.get("s", "*").split(":")):
+        return "the key is not for email (s)"
+    return None
+
+
 def check_key(record: str, selector: str) -> Finding | None:
+    problem = record_problem(record)
+    if problem:
+        return Finding("medium", "DKIM_RECORD_INVALID", f"The DKIM record for selector {selector} is ignored: {problem}.")
     tags = parse_tags(record)
     if not tags["p"]:
         return Finding("medium", "DKIM_KEY_REVOKED", f"DKIM key is empty or revoked for selector {selector}.")
+    if "sha256" not in tags.get("h", "sha256").lower().split(":"):
+        return Finding("medium", "DKIM_KEY_INVALID", f"The DKIM key for selector {selector} does not allow SHA-256, which is required.")
     kind = tags.get("k", "rsa").lower()
     try:
         key = base64.b64decode(tags["p"], validate=True)
@@ -81,17 +96,30 @@ def analyze(domain: str, selectors: list[str] | None = None, resolver=None) -> C
     findings = []
     for selector in selectors:
         if not SELECTOR.fullmatch(selector):
-            findings.append(Finding("medium", "DKIM_SELECTOR_INVALID", f"DKIM selector is invalid: {selector}."))
+            findings.append(Finding("info", "DKIM_SELECTOR_INVALID", f"DKIM selector is invalid: {selector}. Its status is unknown."))
             continue
-        found = dkim_records(domain, selector, resolver)
+        try:
+            found = resolve_txt(f"{selector}._domainkey.{domain}", resolver)
+        except DnsLookupError as exc:
+            findings.append(Finding("info", "DKIM_UNKNOWN", f"{exc}. The status is unknown."))
+            continue
+        records += found
         if not found:
             findings.append(Finding("medium", "DKIM_SELECTOR_MISSING", f"No DKIM record found for selector {selector}."))
-            continue
-        records.append(found[0])
-        finding = check_key(found[0], selector)
-        if finding:
-            findings.append(finding)
-    if not records:
-        return CheckResult(status="fail", findings=findings)
+        elif len(found) > 1:
+            findings.append(Finding("medium", "DKIM_MULTIPLE", f"Selector {selector} has several records, so the result is undefined."))
+        else:
+            finding = check_key(found[0], selector)
+            if finding:
+                findings.append(finding)
+
+    codes = {finding.code for finding in findings}
     problems = [finding for finding in findings if finding.severity != "info"]
-    return CheckResult(status="warning" if problems else "pass", record=" | ".join(records), findings=findings)
+    if codes & set(UNKNOWN):
+        status, state = "not_checked", "unknown"
+    elif not records:
+        status, state = "fail", "missing"
+    else:
+        status = "warning" if problems else "pass"
+        state = "invalid" if codes & set(INVALID) else "found"
+    return CheckResult(status, " | ".join(records) or None, findings, state, lookup_failed="DKIM_UNKNOWN" in codes)
