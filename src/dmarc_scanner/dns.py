@@ -51,6 +51,10 @@ def count_records(name: str, record_type: str, resolver=None) -> int:
     return len(_lookup(name, record_type, resolver) or [])
 
 
+def mail_hosts(name: str, resolver=None) -> list[str]:
+    return [str(record.exchange) for record in _lookup(name, "MX", resolver) or []]
+
+
 def resolve_txt(name: str, resolver: dns.resolver.Resolver | None = None) -> list[str]:
     records = []
     for answer in _lookup(name, "TXT", resolver) or []:

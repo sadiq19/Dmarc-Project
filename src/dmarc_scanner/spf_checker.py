@@ -2,7 +2,7 @@
 import ipaddress
 import re
 
-from .dns import DnsLookupError, count_records, resolve_txt
+from .dns import DnsLookupError, count_records, mail_hosts, resolve_txt
 from .models import CheckResult, Finding, unknown
 
 MAX_LOOKUPS = 10
@@ -44,6 +44,15 @@ def split_term(term: str) -> tuple[str, str, str]:
 def strip_cidr(target: str) -> str:
     """Remove the prefix lengths from "host/24//64"."""
     return re.sub(rf"{CIDR}$", "", target, count=1)
+
+
+def covers_everyone(networks: list) -> bool:
+    """Say if the networks together hold every IPv4 or every IPv6 address."""
+    return any(
+        network.prefixlen == 0
+        for version in (4, 6)
+        for network in ipaddress.collapse_addresses(net for net in networks if net.version == version)
+    )
 
 
 def is_valid(term: str) -> bool:
@@ -126,6 +135,19 @@ class _Walk:
             self.add("high", "SPF_MX_LIMIT", f"{host} has more than {MAX_MX_HOSTS} mail servers, which makes SPF fail.")
         return hosts
 
+    def opens_to_everyone(self, name: str, target: str, host: str) -> bool:
+        """Say if a or mx has a prefix length of 0 next to a real address, like "a/0"."""
+        ip4_length, _, ip6_length = target[len(strip_cidr(target)):].partition("//")
+        types = [kind for kind, length in (("A", ip4_length.strip("/")), ("AAAA", ip6_length)) if length == "0"]
+        if not types or "%" in host or self.lookups > MAX_LOOKUPS:
+            return False
+        try:
+            hosts = mail_hosts(host, self.resolver)[:MAX_MX_HOSTS] if name == "mx" else [host]
+            return any(count_records(item, kind, self.resolver) for item in hosts for kind in types)
+        except DnsLookupError as exc:
+            self.fail(exc)
+            return False
+
     def read(self, record: str, domain: str) -> str | None:
         """Return the qualifier for senders that nothing else matches.
 
@@ -138,6 +160,7 @@ class _Walk:
             return UNKNOWN
 
         redirect = None
+        approved = []  # The networks that pass.
         for term in terms:
             if MODIFIER.match(term):
                 if term.lower().startswith("redirect="):
@@ -153,11 +176,15 @@ class _Walk:
             if name == "include":
                 matches_everyone = self.follow(target) == "+"
             elif name in ("a", "mx"):
-                self.count_hosts(name, strip_cidr(target) or domain)
+                host = strip_cidr(target) or domain
+                self.count_hosts(name, host)
+                matches_everyone = self.opens_to_everyone(name, target, host)
             elif name == "exists":
                 matches_everyone = self.count_hosts(name, target) > 0
             elif name in ("ip4", "ip6"):
-                matches_everyone = ipaddress.ip_network(target, strict=False).prefixlen == 0
+                network = ipaddress.ip_network(target, strict=False)
+                approved += [network] if qualifier == "+" else []
+                matches_everyone = network.prefixlen == 0 or covers_everyone(approved)
             if matches_everyone:
                 return qualifier
         if redirect:

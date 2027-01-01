@@ -58,7 +58,7 @@ DMARC_DUPLICATE_TAG:["DMARC-posten gjentar en tag", "Mottakere kan se bort fra h
 DMARC_POLICY_NONE:["DMARC stopper ingenting", "p=none ber mottakere om bare å rapportere. Forfalsket e-post blir levert.", "Les rapportene, rett lovlige avsendere som feiler, og gå så videre til p=quarantine."],
 DMARC_POLICY_QUARANTINE:["DMARC bruker karantene", "Forfalsket e-post går til søppelpost i stedet for å bli avvist.", "Gå til p=reject når rapportene viser at lovlig e-post består."],
 DMARC_POLICY_INVALID:["DMARC-policyen er ugyldig", "Mottakere behandler posten som p=none, eller ser bort fra den.", "Sett p, og eventuelt sp og np, til none, quarantine eller reject."],
-DMARC_POLICY_MISSING:["DMARC mangler policy", "En post uten p regnes som p=none. Forfalsket e-post blir levert.", "Legg til p=none, p=quarantine eller p=reject rett etter v=DMARC1."],
+DMARC_POLICY_MISSING:["DMARC mangler policy", "En post uten p stopper ingenting. Forfalsket e-post blir levert.", "Legg til p=none, p=quarantine eller p=reject rett etter v=DMARC1."],
 DMARC_PCT_INVALID:["Ugyldig prosent i DMARC", "pct må være et tall fra 0 til 100.", "Fjern pct. Den nye standarden bruker den ikke."],
 DMARC_PCT_PARTIAL:["DMARC gjelder ikke all e-post", "Mottakere som følger den gamle standarden, bruker policyen på bare en del av meldingene.", "Fjern pct når rapportene ser riktige ut. Den nye standarden bruker den ikke."],
 DMARC_TEST_MODE:["DMARC er i testmodus", "t=y gjør policyen ett nivå svakere.", "Fjern t=y når rapportene viser at lovlig e-post består."],

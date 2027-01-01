@@ -93,7 +93,7 @@ def _analyze(domain: str, resolver) -> CheckResult:
     if wrong:
         findings.append(Finding("high", "DMARC_POLICY_INVALID", f"DMARC blocks nothing, because the value of {wrong[0]} is invalid."))
     elif "p" not in tags:
-        findings.append(Finding("high", "DMARC_POLICY_MISSING", "DMARC blocks nothing, because p is missing. That counts as p=none."))
+        findings.append(Finding("high", "DMARC_POLICY_MISSING", "DMARC blocks nothing, because p is missing."))
     elif policy == "none":
         findings.append(Finding("high", "DMARC_POLICY_NONE", "DMARC does not enforce message rejection or quarantine."))
     else:
