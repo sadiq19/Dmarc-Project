@@ -23,6 +23,16 @@ python -m dmarc_scanner example.com --dkim-selector google --dkim-selector defau
 python -m dmarc_scanner example.com --format json --output reports/example.json
 ```
 
+Every scan is added to a local archive and the self-contained webpage at
+`reports/index.html`. Open that file in a browser to review the latest result
+and scan history. The archive is stored in `reports/scans.json`; both files
+are gitignored and written with owner-only permissions on supported systems.
+Use `--no-report` when a scan should not be retained:
+
+```bash
+python -m dmarc_scanner example.com --no-report
+```
+
 For multiple domains:
 
 ```bash
@@ -45,6 +55,7 @@ The risk score starts at 100 and is reduced for missing or weak checks:
 - Warnings reduce the score for partial or advisory findings
 
 A report does not prove that an organization is secure or vulnerable. DNS delegation, third-party senders, and historical configuration may affect email delivery.
+When any check is marked `not_checked`, the overall result is marked `incomplete`; a score is never a substitute for complete coverage.
 
 ## Checks
 
@@ -72,7 +83,9 @@ DKIM results are not checked unless at least one `--dkim-selector` is supplied.
 
 ## Privacy
 
-The scanner sends DNS queries for the supplied domains to the configured resolver. Domain names can appear in resolver logs. Generated reports are local and are not sent to any external service by the scanner.
+The scanner sends DNS queries for the supplied domains to the configured resolver. Domain names can appear in resolver logs. Generated Reports are local and are not sent to any external service by the scanner.
+By default, the scan history persists on disk, so remove or protect the
+`reports/` directory when its domain names or DNS records are sensitive.
 
 Do not use public or third-party resolvers for confidential domain lists until their data handling has been reviewed.
 

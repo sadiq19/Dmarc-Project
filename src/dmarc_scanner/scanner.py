@@ -37,7 +37,12 @@ def scan_domain(domain: str, resolver: str = "8.8.8.8", timeout: float = 5.0,
         score -= 10
 
     score = max(score, 0)
-    if score >= 80:
+    assessment_complete = all(
+        check.status != "not_checked" for check in (spf, dkim, dmarc)
+    )
+    if not assessment_complete:
+        risk = "incomplete"
+    elif score >= 80:
         risk = "low"
     elif score >= 50:
         risk = "medium"
@@ -49,6 +54,7 @@ def scan_domain(domain: str, resolver: str = "8.8.8.8", timeout: float = 5.0,
         "resolver": resolver,
         "risk_score": score,
         "risk_level": risk,
+        "assessment_complete": assessment_complete,
         "checks": {
             "spf": spf.to_dict(),
             "dkim": dkim.to_dict(),

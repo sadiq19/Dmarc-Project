@@ -3,6 +3,7 @@ import json
 import sys
 from pathlib import Path
 
+from .report import archive_scans
 from .scanner import scan_domain
 
 
@@ -25,6 +26,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=5.0, help="DNS timeout in seconds.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--output", type=Path, help="Write the report to this file.")
+    parser.add_argument(
+        "--no-report",
+        action="store_true",
+        help="Do not store scan results in the local reports archive.",
+    )
     return parser
 
 
@@ -64,6 +70,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if not results:
         return 2
+
+    if not args.no_report:
+        try:
+            report_path = archive_scans(results)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"error: could not update local report archive: {exc}", file=sys.stderr)
+            return 2
+        print(f"Local report updated: {report_path}", file=sys.stderr)
 
     payload = results[0] if len(results) == 1 else {"domains": results}
     rendered = (
